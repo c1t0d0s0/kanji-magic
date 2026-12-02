@@ -41,6 +41,15 @@
     box-sizing: border-box;
 }
 
+/* Two quick taps (summoning, the cards, the text between the buttons) must not zoom the page on a
+   phone or a tablet: iPhone Safari does not follow user-scalable=no, and touch-action on the
+   buttons only still zooms when a tap lands next to them. manipulation keeps scrolling and the
+   pinch zoom (to see small letters); the places a kanji is written stay `none` (their own rules
+   win over this one) */
+* {
+    touch-action: manipulation;
+}
+
 /* On a big screen (a PC), everything is bigger: the sizes are in rem, and the root font size grows
    with the screen, by its width and its height (the smaller of the two, so a wide but low window
    still has room for the battle). Never smaller than the browser's own size (a phone, a tablet),
