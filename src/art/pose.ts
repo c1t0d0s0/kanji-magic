@@ -22,6 +22,12 @@ export interface Pose {
     // A number of its own, so that two of a kind do not move together
     seed: number;
     mood?: Mood;
+    // How far its strike goes (the range), for the arms and necks that stretch to it
+    reach?: number;
+    // How fast it walks (per ms), for the hops that go forward in the air only
+    pace?: number;
+    // ms that goes on even while it is stopped (t stands still then): for struggling
+    clock?: number;
 }
 
 export const restPose = (form: 0 | 1 | 2, color: string, t = 0, mood?: Mood): Pose => ({

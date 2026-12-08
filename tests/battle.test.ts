@@ -4,8 +4,8 @@ import {
     BURN_MS, canSummon, castSpell, createBattle, enemyMagicSoon, guarded, manaFull, rewardOf, spellRating, spellTips, starsOf, startSpell, step, summon, upgradeWallet, waveEnemies,
     waveSoon, type Battle
 } from '../src/game/battle';
-import { ENEMIES, ENEMY_IDS, SPLIT_INTO } from '../src/game/enemies';
-import { STAGES, seenEnemies, stageById, type Stage } from '../src/game/stages';
+import { ENEMIES, ENEMY_IDS, LOOKALIKES, SPLIT_INTO, type EnemyId } from '../src/game/enemies';
+import { STAGES, seenEnemies, stageById, stageEnemies, type Stage } from '../src/game/stages';
 import { UNITS, formOf, levelPower, unitStats, unlockedUnits } from '../src/game/units';
 import { effectOfGroup, spellEffect } from '../src/spell/effects';
 import type { Element } from '../src/spell/elements';
@@ -37,8 +37,8 @@ describe('stages and units', () => {
         }
     });
 
-    it('has 16 kinds of enemies, each seen in some stage', () => {
-        expect(ENEMY_IDS).toHaveLength(16);
+    it('has 20 kinds (4 of them look-alikes) of enemies, each seen in some stage', () => {
+        expect(ENEMY_IDS).toHaveLength(20);
         expect(Object.keys(ENEMIES).sort()).toEqual([...ENEMY_IDS].sort());
         const seen = new Set(STAGES.flatMap(s => [...s.spawns.map(r => r.enemy), ...(s.waves ?? []).flatMap(w => w.enemies.map(e => e.enemy))]));
         for (const id of ENEMY_IDS) expect(seen.has(id), id).toBe(true);
@@ -718,5 +718,20 @@ describe('rewards', () => {
         expect(rewardOf(s, true, true, 0)).toBe(s.reward * 2);
         expect(rewardOf(s, true, false, 2)).toBe(s.reward + 10);
         expect(rewardOf(s, false, true, 2)).toBe(0);
+    });
+});
+
+describe('the look-alike enemies (only their pictures are new)', () => {
+    it('are as strong as the one they copy, and come out in the stages in its place', () => {
+        for (const [id, of] of Object.entries(LOOKALIKES) as [keyof typeof LOOKALIKES, EnemyId][]) {
+            const { id: _a, name, color: _c, ...rest } = ENEMIES[id];
+            const { id: _b, name: other, color: _d, ...same } = ENEMIES[of];
+            expect(rest, id).toEqual(same);
+            expect(name).not.toBe(other);
+            expect(ENEMIES[id].tip).toBeUndefined();
+            expect(STAGES.some(st => stageEnemies(st).some(f => f.enemy === id)), id).toBe(true);
+        }
+        // Each one first in the first 10 stages
+        for (const id of Object.keys(LOOKALIKES)) expect(STAGES.filter(st => st.id <= 10).some(st => st.spawns.some(r => r.enemy === id)), id).toBe(true);
     });
 });

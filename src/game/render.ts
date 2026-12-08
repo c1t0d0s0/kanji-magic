@@ -98,7 +98,10 @@ export function poseOf(f: Fighter, time: number): Pose {
         stopped,
         form: f.form,
         color: f.color,
-        seed: f.id * 1.7
+        seed: f.id * 1.7,
+        reach: f.range,
+        pace: f.speed / 1000,
+        clock: time
     };
 }
 

@@ -62,7 +62,7 @@ export const STAGES: readonly Stage[] = [
     },
     {
         id: 2, name: 'わすれんぼうの [森|もり]', power: 1.6, enemyBaseHp: 5000, allyBaseHp: 2000, reward: 25,
-        spawns: [{ enemy: 'zako', from: 4, every: 7 }, { enemy: 'fast', element: 'wood', from: 40, every: 25 }]
+        spawns: [{ enemy: 'zako', from: 4, every: 7 }, { enemy: 'pyon', element: 'wood', from: 40, every: 25 }]
     },
     {
         id: 3, name: 'かちこち [洞窟|どうくつ]', power: 1.9, enemyBaseHp: 6500, allyBaseHp: 2200, reward: 30,
@@ -70,7 +70,7 @@ export const STAGES: readonly Stage[] = [
     },
     {
         id: 4, name: 'ぽいぽい [谷|たに]', power: 2.2, enemyBaseHp: 6500, allyBaseHp: 2200, reward: 35,
-        spawns: [{ enemy: 'zako', element: 'fire', from: 3, every: 6 }, { enemy: 'thrower', element: 'fire', from: 20, every: 20 }, { enemy: 'bento', element: 'fire', from: 35, every: 28 }, { enemy: 'hard', from: 60, every: 35 }]
+        spawns: [{ enemy: 'zako', element: 'fire', from: 3, every: 6 }, { enemy: 'thrower', element: 'fire', from: 20, every: 20 }, { enemy: 'bento', element: 'fire', from: 35, every: 28 }, { enemy: 'seal', from: 60, every: 35 }]
     },
     {
         id: 5, name: 'おおわすれんぼうの [城|しろ]', power: 2.1, enemyBaseHp: 6500, allyBaseHp: 2500, reward: 60, boss: true,
@@ -78,7 +78,7 @@ export const STAGES: readonly Stage[] = [
     },
     {
         id: 6, name: 'はやかぜ [草原|そうげん]', power: 2.7, enemyBaseHp: 9500, allyBaseHp: 2500, reward: 45, enemyMagic: { from: 45, every: 50, spells: ['sleep'] },
-        spawns: [{ enemy: 'fast', element: 'wood', from: 3, every: 6 }, { enemy: 'zako', element: 'wood', from: 10, every: 8 }, { enemy: 'kasa', element: 'wood', from: 18, every: 20 }, { enemy: 'yawn', element: 'water', from: 38, every: 30 }]
+        spawns: [{ enemy: 'fast', element: 'wood', from: 3, every: 6 }, { enemy: 'moon', element: 'wood', from: 10, every: 8 }, { enemy: 'kasa', element: 'wood', from: 18, every: 20 }, { enemy: 'yawn', element: 'water', from: 38, every: 30 }]
     },
     {
         id: 7, name: '[岩山|いわやま] [砦|とりで]', power: 3.3, enemyBaseHp: 11000, allyBaseHp: 2800, reward: 50, enemyMagic: { from: 45, every: 50, spells: ['sleep'] },
@@ -86,7 +86,7 @@ export const STAGES: readonly Stage[] = [
     },
     {
         id: 8, name: '[消|け]しゴムの [雨|あめ]', power: 3.0, enemyBaseHp: 9500, allyBaseHp: 2800, reward: 55, enemyMagic: { from: 45, every: 50, spells: ['sleep'] },
-        spawns: [{ enemy: 'thrower', element: 'wood', from: 5, every: 12 }, { enemy: 'zako', element: 'wood', from: 3, every: 6 }, { enemy: 'kasa', element: 'water', from: 20, every: 18 }, { enemy: 'yawn', element: 'wood', from: 36, every: 26 }]
+        spawns: [{ enemy: 'thrower', element: 'wood', from: 5, every: 12 }, { enemy: 'nyoro', element: 'wood', from: 3, every: 6 }, { enemy: 'kasa', element: 'water', from: 20, every: 18 }, { enemy: 'yawn', element: 'wood', from: 36, every: 26 }]
     },
     {
         id: 9, name: 'わすれの [迷宮|めいきゅう]', power: 5.2, enemyBaseHp: 12000, allyBaseHp: 3000, reward: 60, enemyMagic: { from: 45, every: 50, spells: ['sleep'] },
@@ -113,7 +113,7 @@ export const STAGES: readonly Stage[] = [
     {
         id: 13, name: 'ふたごの [沼|ぬま]', power: 4.8, enemyBaseHp: 8000, allyBaseHp: 4600, reward: 75, enemyMagic: { from: 45, every: 50, spells: ['sleep', 'futon', 'meteor'] },
         waves: [{ at: 70, enemies: [{ enemy: 'twin', count: 4 }, { enemy: 'fuusen', element: 'water', count: 2 }] }, { at: 140, enemies: [{ enemy: 'twin', count: 5 }, { enemy: 'fuusen', element: 'water', count: 2 }, { enemy: 'thrower', element: 'water', count: 2 }] }],
-        spawns: [{ enemy: 'zako', element: 'water', from: 3, every: 7 }, { enemy: 'twin', from: 6, every: 11 }, { enemy: 'fuusen', element: 'water', from: 20, every: 20 }, { enemy: 'thrower', element: 'water', from: 28, every: 24 }]
+        spawns: [{ enemy: 'nyoro', element: 'water', from: 3, every: 7 }, { enemy: 'twin', from: 6, every: 11 }, { enemy: 'fuusen', element: 'water', from: 20, every: 20 }, { enemy: 'thrower', element: 'water', from: 28, every: 24 }]
     },
     {
         id: 14, name: 'こもりうたの [湖|みずうみ]', power: 6.4, enemyBaseHp: 12000, allyBaseHp: 4000, reward: 80, enemyMagic: { from: 45, every: 50, spells: ['meteor', 'sleep', 'futon'] },
@@ -133,7 +133,7 @@ export const STAGES: readonly Stage[] = [
     {
         id: 17, name: '[星降|ほしふ]る [丘|おか]', power: 6.2, enemyBaseHp: 13500, allyBaseHp: 4600, reward: 90, enemyMagic: { from: 45, every: 50, spells: ['futon', 'sleep', 'meteor'] },
         waves: [{ at: 70, enemies: [{ enemy: 'twin', element: 'fire', count: 3 }, { enemy: 'ufo', element: 'fire', count: 2 }, { enemy: 'zako', element: 'wood', count: 4 }] }, { at: 140, enemies: [{ enemy: 'fluffy', element: 'fire', count: 2 }, { enemy: 'ufo', element: 'fire', count: 2 }, { enemy: 'twin', element: 'fire', count: 3 }] }],
-        spawns: [{ enemy: 'zako', element: 'wood', from: 2, every: 6 }, { enemy: 'twin', element: 'fire', from: 14, every: 16 }, { enemy: 'fluffy', element: 'fire', from: 24, every: 26 }, { enemy: 'ufo', element: 'fire', from: 32, every: 28 }]
+        spawns: [{ enemy: 'moon', element: 'wood', from: 2, every: 6 }, { enemy: 'twin', element: 'fire', from: 14, every: 16 }, { enemy: 'fluffy', element: 'fire', from: 24, every: 26 }, { enemy: 'ufo', element: 'fire', from: 32, every: 28 }]
     },
     {
         id: 18, name: '[眠|ねむ]りの [海|うみ]', power: 5.8, enemyBaseHp: 13500, allyBaseHp: 4200, reward: 95, enemyMagic: { from: 45, every: 50, spells: ['sleep', 'meteor', 'futon'] },

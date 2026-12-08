@@ -3,14 +3,17 @@
 // function draws the 3 forms of a unit (pose.form). No text in our units: they are drawn mirrored.
 import type { EnemyId } from '../game/enemies';
 import type { UnitId } from '../game/units';
-import { OUTLINE, blush, dizzyStars, eye, line, lineFor, mouth, oval, paint, shout, star, sweat, type Ctx } from './parts';
+import { gagPhase, hopOf, rubberArm, rubberNeck, stretchOf, type Gag, type Gait, type Strike } from './antics';
+import { OUTLINE, blush, dizzyStars, eye, line, lineFor, mouth, oval, paint, shout, star, sweat, tiltShout, type Ctx } from './parts';
 import { bounce, faceOf, type Pose } from './pose';
 
 export type Draw = (ctx: Ctx, s: number, p: Pose) => void;
 
 // A colour made lighter (amount > 0) or darker (< 0)
 export function shade(hex: string, amount: number) {
-    const n = parseInt(hex.slice(1), 16);
+    // '#rrggbb', or 'rgb(r g b)' (a colour made by shade itself: the small ふたご)
+    const rgb = hex.startsWith('rgb') ? (hex.match(/\d+/g) ?? []).slice(0, 3).map(Number) : null;
+    const n = rgb ? (rgb[0] << 16) | (rgb[1] << 8) | rgb[2] : parseInt(hex.slice(1), 16);
     const mix = (c: number) => Math.round(amount > 0 ? c + (255 - c) * amount : c * (1 + amount));
     const r = mix((n >> 16) & 255), g = mix((n >> 8) & 255), b = mix(n & 255);
     return `rgb(${r} ${g} ${b})`;
@@ -760,14 +763,46 @@ interface Sleepy {
     spring?: boolean;
     // ねぼけUFO: riding a pillow-shaped flying saucer
     ufo?: boolean;
+    // うしろむき: a top hat (it moonwalks)
+    topHat?: boolean;
+    // The silly moves (antics.ts): how it walks, strikes, and what it does standing still
+    gait?: Gait;
+    strike?: Strike;
+    gag?: Gag;
 }
+
+// The word it shouts now and then as it strikes (in kana: drawn on the canvas)
+const STRIKE_WORD: Partial<Record<Strike, string>> = {
+    punch: 'ぽかっ', rapid: 'ぽかぽか', headbutt: 'ごつん', slap: 'ぺちん', lunge: 'にょろ〜ん', throw: 'びよ〜ん', yawn: 'ふわぁ〜', kick: 'げしっ'
+};
 
 const twinOf = new Map<string, Draw>();
 
 function sleepy(o: Sleepy): Draw {
+    const gait: Gait = o.gait ?? 'waddle';
+    const strike: Strike = o.strike ?? 'punch';
+    const floating = o.umbrella || o.balloons || o.ufo;
     return (ctx, s, p) => {
         const c = p.color;
         const koMood = p.mood === 'dizzy' || p.mood === 'shock' || p.mood === 'ko';
+        // Bound or asleep: it kicks and waves (its body stays where the vines are)
+        const struggle = p.stopped && p.clock !== undefined && !koMood ? p.clock : null;
+        // Standing still (between its strikes too): a gag now and then
+        const still = !koMood && !p.stopped && p.walk === 0 && p.attack === 0 && p.windup === 0;
+        const gag = still && o.gag ? gagPhase(p.t, p.seed) : 0;
+        const env = gag > 0 ? Math.sin(Math.PI * gag) : 0;
+        const { out, wobble } = koMood || p.stopped ? { out: 0, wobble: 0 } : stretchOf(p.attack, p.windup);
+        const hit = Math.max(0, out);
+        // How far the arm (or neck) goes: to the foe, not too far from the body
+        const reach = Math.min(s * 1.5, Math.max(s * 0.35, (p.reach ?? s * 0.6) - s * 0.1));
+        // Hops (a frog, a seal on its belly): forward in the air only
+        const hop = (gait === 'hop' || gait === 'seal') && p.walk > 0 && !p.stopped
+            ? hopOf(p.t, p.seed, p.pace ?? 0, s, gait === 'seal' ? 560 : 640, gait === 'seal' ? [0.12, 0.62] : [0.3, 0.85])
+            : null;
+        ctx.save();
+        if (hop) ctx.translate(hop.dx * p.walk, 0);
+        // The snake goes from side to side, and its body shoots forward when it strikes
+        const snakeX = gait === 'snake' ? Math.sin(p.t / 160 + p.seed) * s * 0.06 * p.walk + (hit * reach * 0.7 + Math.min(0, out) * s * 0.4) : 0;
         if (o.wizard) {
             // The cape, behind all, flapping a little
             const flap = Math.sin(p.t / 260 + p.seed) * s * 0.04;
@@ -778,11 +813,17 @@ function sleepy(o: Sleepy): Draw {
             ctx.closePath();
             paint(ctx, '#5a189a', s);
         }
-        const sway = Math.sin(p.t / 500 + p.seed) * (o.umbrella || o.balloons ? 0.12 : 0.06);
+        let sway = Math.sin(p.t / 500 + p.seed) * (o.umbrella || o.balloons ? 0.12 : 0.06);
+        if (gait === 'waddle') sway += Math.sin(p.t / 170 + p.seed) * 0.12 * p.walk;
+        if (gait === 'stomp') sway += Math.sin(p.t / 260 + p.seed) * 0.14 * p.walk;
         const springHop = o.spring ? Math.abs(Math.sin(p.t / 120 + p.seed)) * s * 0.32 * (0.3 + p.walk) : 0;
-        const b = bounce(p, o.wheels ? 70 : 170) * s * 0.06 + springHop;
-        // Legs: little feet, spinning wheels, mattress spring, or floating saucer
-        if (o.wheels) {
+        let b = (gait === 'snake' || gait === 'seal' ? 0 : bounce(p, o.wheels ? 70 : gait === 'stomp' ? 260 : 170) * s * 0.06) + springHop;
+        if (gait === 'skip') b += Math.abs(Math.sin(p.t / 150 + p.seed)) * s * 0.2 * p.walk;
+        if (gait === 'hop' && hop) b += hop.up * s * 0.6;
+        // Legs: little feet, spinning wheels, mattress spring, frog legs, or floating saucer
+        if (struggle !== null && !o.wheels && !o.spring && !floating && gait !== 'snake' && gait !== 'seal') {
+            feet(ctx, s, { ...p, t: struggle * 2.5, walk: 1 }, shade(c, -0.25), 0.2);
+        } else if (o.wheels) {
             const a = (p.t / 25) * (p.walk + 0.1);
             oval(ctx, 0, -s * 0.14, s * 0.15, s * 0.15, 'rgb(255 255 255 / 0.5)', s);
             for (let k = 0; k < 4; k++) {
@@ -792,13 +833,171 @@ function sleepy(o: Sleepy): Draw {
             if (p.walk > 0) for (let k = 0; k < 3; k++) line(ctx, [[-s * 0.35 - k * s * 0.08, -s * (0.25 + k * 0.18)], [-s * 0.7 - k * s * 0.08, -s * (0.25 + k * 0.18)]], s * 0.03, 'rgb(255 255 255 / 0.8)');
         } else if (o.spring) {
             springCoil(ctx, 0, -s * 0.03, -s * 0.24 - springHop, s * 0.18, 4, s * 0.045, '#e0a526');
-        } else if (!o.ufo) {
-            feet(ctx, s, p, shade(c, -0.25), 0.2);
+        } else if (gait === 'hop') {
+            // Long frog legs: flat on the ground, stretched out behind in the air
+            const up = hop ? hop.up : 0;
+            const legs = shade(c, -0.25);
+            for (const k of [-1, 1]) {
+                const hipX = k * s * 0.12, hipY = -b - s * 0.1;
+                const kick = strike === 'kick' && k === 1 && hit > 0;
+                const fx = kick ? hipX + reach * hit : up > 0 ? hipX - s * (0.25 + 0.3 * up) : k * s * 0.32;
+                const fy = kick ? hipY - s * 0.05 : up > 0 ? hipY + s * (0.12 + 0.25 * up) : -s * 0.03;
+                rubberArm(ctx, s, hipX, hipY, fx, fy, kick ? wobble * 0.3 : up > 0 ? -0.15 : 0.25 * k, legs, 0.1, true);
+            }
+        } else if (gait === 'moon') {
+            // One foot on its toes, the other sliding flat on the floor, in turn
+            const k = Math.sin(p.t / 260 + p.seed) * p.walk;
+            for (const side of [-1, 1]) {
+                const toes = side * k > 0;
+                ctx.save();
+                ctx.translate(side * s * 0.2 - side * k * s * 0.1, -s * 0.04 - (toes ? s * 0.05 : 0));
+                ctx.rotate(toes ? side * 0.5 : 0);
+                oval(ctx, 0, 0, s * 0.14, s * 0.065, '#2b2340', s);
+                ctx.restore();
+            }
+            if (p.walk > 0) oval(ctx, -s * 0.05, -s * 0.01, s * 0.3, s * 0.025, 'rgb(255 255 255 / 0.35)', s, false);
+            if (strike === 'kick' && hit > 0) {
+                // A kick backwards (its back is to the foe)
+                rubberArm(ctx, s, s * 0.1, -s * 0.15, s * 0.1 + reach * hit, -s * 0.2, wobble * 0.3, '#2b2340', 0.1, true);
+            }
+        } else if (floating) {
+            if (!o.ufo) {
+                // Legs dangling and kicking under it
+                for (const k of [-1, 1]) {
+                    const kick = Math.sin(p.t / 180 + p.seed + k) * s * 0.08;
+                    rubberArm(ctx, s, k * s * 0.13, -s * 0.12, k * s * 0.15 + kick, s * 0.12, 0.1 * k, shade(c, -0.25), 0.08);
+                }
+            }
+        } else if (gait !== 'snake' && gait !== 'seal') {
+            if (strike === 'kick' && hit > 0) {
+                oval(ctx, -s * 0.2, -s * 0.04, s * 0.13, s * 0.07, shade(c, -0.25), s);
+                rubberArm(ctx, s, s * 0.1, -s * 0.12, s * 0.1 + reach * hit, -s * 0.15, wobble * 0.3, shade(c, -0.25), 0.1, true);
+            } else {
+                feet(ctx, s, gait === 'stomp' ? { ...p, t: p.t * 0.6 } : p, shade(c, -0.25), 0.2);
+            }
+        }
+        if (gait === 'snake') {
+            // The tail: balls in a wave from the far end to the body
+            const n = 6;
+            const end = -s * 1.05, start = snakeX - s * 0.3;
+            for (let k = 0; k < n; k++) {
+                const u = k / (n - 1);
+                const x = end + (start - end) * u;
+                const y = -s * 0.13 + Math.sin(p.t / 150 + p.seed - (1 - u) * 4) * s * 0.07 * (0.4 + p.walk) + (struggle !== null ? Math.sin(struggle / 50 + k) * s * 0.05 : 0);
+                oval(ctx, x, y, s * (0.08 + 0.1 * u), s * (0.07 + 0.08 * u), k % 2 ? c : shade(c, -0.12), s);
+            }
         }
         ctx.save();
-        ctx.translate(0, -b - (o.wheels ? s * 0.12 : o.spring ? s * 0.2 : 0));
+        ctx.translate(snakeX, -b - (o.wheels ? s * 0.12 : o.spring ? s * 0.2 : 0));
         ctx.rotate(sway);
-        ctx.scale(1 + 0.15 * p.hurt, 1 - 0.15 * p.hurt);
+        let sx = 1 + 0.15 * p.hurt, sy = 1 - 0.15 * p.hurt;
+        if (gait === 'hop' && hop) { sx += 0.22 * hop.squat; sy -= 0.22 * hop.squat; sx -= 0.1 * hop.up; sy += 0.12 * hop.up; }
+        if (gait === 'seal') {
+            // On its belly: long and low, rocking front and back as it pushes along
+            const rock = hop ? Math.sin(hop.phase * Math.PI * 2) * 0.16 : Math.sin(p.t / 600 + p.seed) * 0.04;
+            ctx.translate(0, -(hop ? hop.up : 0) * s * 0.14);
+            ctx.rotate(-rock);
+            sx *= 1.3 + (hop ? 0.12 * hop.up : 0);
+            sy *= 0.76 - (hop ? 0.06 * hop.up : 0);
+        }
+        ctx.scale(sx, sy);
+        // うしろむき: its back to where it goes (it moonwalks); now and then it spins round
+        if (gait === 'moon') {
+            const spin = p.walk > 0 ? gagPhase(p.t, p.seed, 6400, 700) : 0;
+            ctx.scale(spin > 0 ? -Math.cos(spin * Math.PI * 2) : -1, 1);
+        }
+        if (gait === 'seal') {
+            // The tail flippers
+            for (const k of [-1, 1]) {
+                ctx.save();
+                ctx.translate(-s * 0.5, -s * 0.08 + k * s * 0.05);
+                ctx.rotate(k * 0.5 + Math.sin(p.t / 140 + p.seed) * 0.3 * (p.walk + (struggle !== null ? 1 : 0)));
+                oval(ctx, -s * 0.1, 0, s * 0.14, s * 0.06, shade(c, -0.2), s);
+                ctx.restore();
+            }
+        }
+        // The arms: rubber, they stretch (びよ〜ん). The snake has none, the seal has flippers
+        const armed = gait !== 'snake';
+        const flipper = gait === 'seal';
+        const armColor = shade(c, -0.12);
+        const swing = Math.sin(p.t / 120 + p.seed) * p.walk * s * (gait === 'waddle' || gait === 'stomp' ? 0.1 : 0.06);
+        let front: [number, number, number] = [s * 0.58, -s * 0.12 - swing, 0.15];
+        let back: [number, number, number] = [-s * 0.56, -s * 0.12 + swing, -0.15];
+        if (struggle !== null) {
+            front = [s * 0.68, -s * 0.42 + Math.sin(struggle / 55 + p.seed) * s * 0.28, 0.2];
+            back = [-s * 0.62, -s * 0.42 + Math.cos(struggle / 55 + p.seed) * s * 0.28, -0.2];
+        } else if (p.attack > 0 || p.windup > 0) {
+            const fx = s * 0.38;
+            if (strike === 'punch' || strike === 'rapid') {
+                const go = strike === 'rapid' && out > 0 ? Math.abs(Math.sin(out * Math.PI * 3)) : out;
+                front = go >= 0 ? [fx + Math.max(s * 0.2, reach * go), -s * 0.34, wobble * 0.3] : [fx + go * s * 0.6, -s * 0.38, 0.2];
+            } else if (strike === 'slap') {
+                const len = s * 0.3 + reach * 0.75 * hit;
+                const ang = out > 0 ? 0.25 - (1 - hit) * 1.4 : -1.4 * p.windup;
+                front = [fx + Math.cos(ang) * len, -s * 0.3 + Math.sin(ang) * len, wobble * 0.3];
+            } else if (strike === 'cast') {
+                const go = Math.max(hit, p.windup * 0.5);
+                front = [fx + s * 0.2 + reach * 0.5 * go, -s * 0.5, wobble * 0.2];
+                back = [s * 0.2 + reach * 0.45 * go, -s * 0.3, wobble * 0.2];
+            } else if (strike === 'throw') {
+                front = out > 0 ? [fx + reach * 0.6 * hit, -s * 0.65, wobble * 0.3] : [s * 0.05, -s * (0.75 + 0.9 * p.windup), -0.3];
+            } else if (strike === 'ring' || strike === 'yawn') {
+                // Arms up in a fright (or a big stretch)
+                const up = Math.max(hit, p.windup);
+                front = [s * 0.55, -s * (0.25 + 0.5 * up), 0.2];
+                back = [-s * 0.55, -s * (0.25 + 0.5 * up), -0.2];
+            }
+        } else if (gag > 0) {
+            if (o.gag === 'scratch') front = [s * 0.1 + Math.sin(p.t / 45) * s * 0.06 * env, -s * (0.3 + 0.62 * env), 0.45];
+            else if (o.gag === 'stretch') {
+                front = [s * 0.3, -s * (0.3 + 0.9 * env), 0.1];
+                back = [-s * 0.3, -s * (0.3 + 0.9 * env), -0.1];
+            } else if (o.gag === 'clap') {
+                const gap = Math.abs(Math.sin(p.t / 90)) * s * 0.14 * env;
+                front = [s * (0.55 + 0.1 * env) + gap, -s * (0.25 + 0.2 * env), 0.1];
+                back = [s * (0.55 + 0.1 * env) - gap, -s * (0.25 + 0.2 * env), 0.3];
+            } else if (o.gag === 'conduct') {
+                front = [s * 0.5 + Math.sin(p.t / 150) * s * 0.15 * env, -s * (0.3 + 0.35 * env) + Math.cos(p.t / 75) * s * 0.12 * env, 0.15];
+            } else if (o.gag === 'wave') {
+                front = [s * 0.45 + Math.sin(p.t / 80) * s * 0.12 * env, -s * (0.2 + 0.7 * env), 0.1];
+            } else if (o.gag === 'balance') {
+                front = [s * 0.48, -s * (0.2 + 0.3 * env), 0.2];
+            }
+        }
+        if (armed) rubberArm(ctx, s, -s * 0.36, -s * 0.22, back[0], back[1], back[2], armColor, 0.09, flipper);
+        // A long neck: the head goes up (or forward) on it, the body stays
+        let neckX = 0, neckY = 0;
+        if (struggle === null && !koMood) {
+            if (strike === 'headbutt' && (p.attack > 0 || p.windup > 0)) { neckX = out >= 0 ? reach * 0.7 * hit : out * s * 0.4; neckY = s * 0.12 * hit; }
+            if ((strike === 'ring' || strike === 'yawn') && (p.attack > 0 || p.windup > 0)) neckY = s * (0.55 * hit + 0.18 * p.windup);
+            if (o.gag === 'peek') neckY = s * 0.55 * env;
+            if (o.gag === 'stretch') neckY = s * 0.25 * env;
+            neckX += wobble * s * 0.06;
+        }
+        const necked = Math.hypot(neckX, neckY) > s * 0.03;
+        // Body: round, a little lumpy at the bottom
+        const bodyPath = () => {
+            ctx.beginPath();
+            ctx.moveTo(-s * 0.46, -s * 0.15);
+            ctx.bezierCurveTo(-s * 0.5, -s * 0.85, s * 0.5, -s * 0.85, s * 0.46, -s * 0.15);
+            ctx.quadraticCurveTo(s * 0.3, -s * 0.02, s * 0.15, -s * 0.1);
+            ctx.quadraticCurveTo(0, 0, -s * 0.15, -s * 0.1);
+            ctx.quadraticCurveTo(-s * 0.3, -s * 0.02, -s * 0.46, -s * 0.15);
+        };
+        ctx.save();
+        if (necked) {
+            // The body below, the neck, and the head on top of it
+            ctx.save();
+            ctx.translate(0, -s * 0.02);
+            ctx.scale(0.86, 0.7);
+            bodyPath();
+            paint(ctx, c, s);
+            ctx.restore();
+            rubberNeck(ctx, s, 0, -s * 0.38, neckX, -s * 0.38 - neckY, c, shade(c, -0.18));
+            ctx.translate(neckX, -neckY);
+            // Looking this way and that
+            if (o.gag === 'peek' && Math.sin(gag * Math.PI * 4) < 0) ctx.scale(-1, 1);
+        }
         if (o.ufo) {
             // Glowing tractor beam on attack
             if (p.attack > 0.1) {
@@ -817,14 +1016,13 @@ function sleepy(o: Sleepy): Draw {
             ctx.closePath();
             paint(ctx, 'rgb(210 245 255 / 0.55)', s);
         }
-        // Body: round, a little lumpy at the bottom
-        ctx.beginPath();
-        ctx.moveTo(-s * 0.46, -s * 0.15);
-        ctx.bezierCurveTo(-s * 0.5, -s * 0.85, s * 0.5, -s * 0.85, s * 0.46, -s * 0.15);
-        ctx.quadraticCurveTo(s * 0.3, -s * 0.02, s * 0.15, -s * 0.1);
-        ctx.quadraticCurveTo(0, 0, -s * 0.15, -s * 0.1);
-        ctx.quadraticCurveTo(-s * 0.3, -s * 0.02, -s * 0.46, -s * 0.15);
+        bodyPath();
         paint(ctx, c, s);
+        if (gait === 'seal') {
+            // A pale belly and whiskers
+            oval(ctx, s * 0.05, -s * 0.16, s * 0.3, s * 0.08, shade(c, 0.35), s, false);
+            for (const k of [-1, 1]) line(ctx, [[s * 0.33, -s * 0.3], [s * 0.52, -s * 0.3 + k * s * 0.06]], Math.max(1, s * 0.02));
+        }
         if (o.ufo) {
             // Pillow-shaped UFO saucer around the bottom
             ctx.beginPath();
@@ -843,8 +1041,8 @@ function sleepy(o: Sleepy): Draw {
         }
         // Sleepy face, awake with a start when hit, full cartoon KO face on shock/ko/dizzy
         const f = faceOf(p, 'half', 'o');
-        const yawn = !koMood && (o.bigYawn || (f.mouth === 'o' && Math.sin(p.t / 900 + p.seed * 3) > 0.7));
-        const eyes = koMood ? f.eyes : p.hurt > 0.2 ? 'wide' : yawn ? 'closed' : f.eyes;
+        const yawn = !koMood && (o.bigYawn || (f.mouth === 'o' && Math.sin(p.t / 900 + p.seed * 3) > 0.7) || (o.gag === 'stretch' && env > 0.3));
+        const eyes = koMood ? f.eyes : p.hurt > 0.2 ? 'wide' : struggle !== null ? 'pop' : yawn ? 'closed' : f.eyes;
         eye(ctx, s * 0.05, -s * 0.45, s * 0.1, eyes, p.t, 0.5);
         eye(ctx, s * 0.28, -s * 0.45, s * 0.1, eyes, p.t, 0.5);
         if (o.crown || o.wizard) {
@@ -852,7 +1050,7 @@ function sleepy(o: Sleepy): Draw {
             line(ctx, [[-s * 0.05, -s * 0.6], [s * 0.12, -s * 0.56]], s * 0.05);
             line(ctx, [[s * 0.38, -s * 0.6], [s * 0.21, -s * 0.56]], s * 0.05);
         }
-        const mKind = koMood ? f.mouth : p.hurt > 0.2 ? 'open' : o.notes ? 'o' : yawn ? 'yawn' : f.mouth;
+        const mKind = koMood ? f.mouth : p.hurt > 0.2 ? 'open' : struggle !== null ? 'wavy' : o.notes ? 'o' : yawn ? 'yawn' : f.mouth;
         mouth(ctx, s * 0.17, -s * 0.28, s * (o.bigYawn && !koMood ? 0.36 : 0.2), mKind, p.t);
         blush(ctx, -s * 0.1, -s * 0.32, s * 0.06);
         if (o.helmet) {
@@ -942,6 +1140,20 @@ function sleepy(o: Sleepy): Draw {
             ctx.restore();
             star(ctx, -s * 0.2, -s * 0.78, s * 0.05);
             star(ctx, s * 0.2, -s * 1.1, s * 0.04);
+        } else if (o.topHat) {
+            // A tall black hat, a little to one side
+            ctx.save();
+            ctx.translate(0, -s * 0.64);
+            ctx.rotate(-0.12);
+            ctx.beginPath();
+            ctx.roundRect(-s * 0.46, -s * 0.06, s * 0.92, s * 0.1, s * 0.05);
+            paint(ctx, '#2b2340', s);
+            ctx.beginPath();
+            ctx.roundRect(-s * 0.28, -s * 0.48, s * 0.56, s * 0.44, s * 0.04);
+            paint(ctx, '#2b2340', s);
+            ctx.fillStyle = o.cap;
+            ctx.fillRect(-s * 0.26, -s * 0.16, s * 0.52, s * 0.09);
+            ctx.restore();
         } else {
             // A nightcap, its tip flopping behind
             const tip = Math.sin(p.t / 300 + p.seed) * s * 0.06;
@@ -970,11 +1182,6 @@ function sleepy(o: Sleepy): Draw {
                 oval(ctx, 0, -s * 0.76, s * 0.04, s * 0.04, '#e5383b', s * 0.5);
             }
         }
-        if (o.pillow && p.attack === 0) {
-            // The pillow to throw, lifted over the head
-            const py = -s * (0.75 + 0.35 * p.windup);
-            pillow(ctx, s * 0.05, py, s * 0.5, 0);
-        }
         if (o.bigYawn && !koMood) {
             // Sleepy soap bubbles floating up from the giant yawn
             for (let k = 0; k < 2; k++) {
@@ -982,10 +1189,35 @@ function sleepy(o: Sleepy): Draw {
                 oval(ctx, s * (0.3 + u * 0.35), -s * (0.35 + u * 0.6), s * (0.07 + u * 0.05), s * (0.07 + u * 0.05), 'rgb(210 235 255 / 0.7)', s * 0.5);
             }
         }
+        if (o.gag === 'balance' && env > 0) {
+            // A pillow spinning on its nose
+            pillow(ctx, s * 0.32, -s * (0.62 + 0.2 * env), s * 0.42, p.t / 120);
+        }
+        ctx.restore();
+        // The front arm, over the body (the pillow to throw in its hand)
+        if (armed) {
+            rubberArm(ctx, s, s * 0.38, -s * 0.2, front[0], front[1], front[2], armColor, 0.09, flipper);
+            if (o.gag === 'conduct' && env > 0) line(ctx, [[front[0], front[1]], [front[0] + s * 0.18, front[1] - s * 0.2]], s * 0.035, '#fff');
+            if (strike === 'cast' && hit > 0) {
+                star(ctx, front[0] + s * 0.1, front[1], s * 0.09 * hit, '#ffd84a', p.t / 80);
+                star(ctx, back[0] + s * 0.1, back[1], s * 0.07 * hit, '#ffd84a', -p.t / 80);
+            }
+        }
+        if (o.pillow && p.attack === 0 && !koMood) {
+            // The pillow to throw, held up high on a long arm
+            pillow(ctx, front[0], front[1] - s * 0.12, s * 0.5, 0);
+        }
         ctx.restore();
         // ？ floating over the head (it forgot something)
         const q = Math.sin(p.t / 400 + p.seed) * s * 0.06;
-        if (!koMood) shout(ctx, '？', s * 0.35, -s * 1.12 + q, s * 0.32, '#7a5fc0', 0.85);
+        if (!koMood && struggle === null) shout(ctx, '？', s * 0.35 + snakeX, -s * 1.12 + q - neckY - b * 0.5, s * 0.32, '#7a5fc0', 0.85);
+        // The word of its strike, from one in three of them
+        const word = STRIKE_WORD[strike];
+        if (word && p.attack > 0.45 && !koMood && Math.floor(p.seed * 3) % 3 === 0) {
+            tiltShout(ctx, word, s * 0.3 + reach * 0.5, -s * 0.95, Math.max(12, s * 0.26), '#e8590c', p.attack * 1.4);
+        }
+        if (o.gag === 'clap' && env > 0.3 && Math.sin(p.t / 90) > 0.6) shout(ctx, 'パチ', s * 0.7, -s * 0.8, Math.max(11, s * 0.22), '#e8590c', env);
+        if (struggle !== null && Math.floor(p.seed * 3) % 3 === 1 && Math.sin(struggle / 400 + p.seed) > 0.3) shout(ctx, 'じたばた', 0, -s * 1.3, Math.max(11, s * 0.22), '#7a5fc0', 0.9);
         if (o.helmet && p.hurt > 0.4) {
             shout(ctx, 'カーン', 0, -s * 1.3, s * 0.3, '#e0a526');
             star(ctx, -s * 0.4, -s * 0.85, s * 0.1);
@@ -1014,12 +1246,13 @@ function sleepy(o: Sleepy): Draw {
         if (o.twin) {
             // The small one, in front at its side, hand in hand
             let small = twinOf.get(o.twin);
-            if (!small) twinOf.set(o.twin, (small = sleepy({ cap: o.twin })));
+            if (!small) twinOf.set(o.twin, (small = sleepy({ cap: o.twin, gait, strike })));
             ctx.save();
             ctx.translate(s * 0.48, 0);
             small(ctx, s * 0.6, { ...p, seed: p.seed + 1.7, color: shade(c, 0.12) });
             ctx.restore();
         }
+        ctx.restore();
     };
 }
 
@@ -1102,20 +1335,24 @@ export function fireDonut(ctx: Ctx, x: number, y: number, r: number, t: number) 
 
 export const ART: Record<UnitId | EnemyId, Draw> = {
     purun, kaeru, neko, pengin, kaba, usagi, fukurou, zou, tanuki, buta,
-    zako: sleepy({ cap: '#6fa8ff' }),
-    hard: sleepy({ cap: '#8d99ae', helmet: true }),
-    fast: sleepy({ cap: '#ff9f1c', wheels: true }),
-    thrower: sleepy({ cap: '#4cc9a0', pillow: true }),
-    boss: sleepy({ cap: '#e5383b', crown: true }),
-    kasa: sleepy({ cap: '#4cc9f0', umbrella: true }),
-    bento: sleepy({ cap: '#ff595e', bento: true }),
-    yawn: sleepy({ cap: '#90a4ae', bigYawn: true }),
-    bell: sleepy({ cap: '#e9c46a', clock: true }),
-    fluffy: sleepy({ cap: '#a8dadc', puffs: true }),
-    twin: sleepy({ cap: '#b5179e', twin: '#f72585' }),
-    singer: sleepy({ cap: '#ff8fab', notes: true }),
-    fuusen: sleepy({ cap: '#ff70a6', balloons: true }),
-    spring: sleepy({ cap: '#f7c873', spring: true }),
-    ufo: sleepy({ cap: '#7b2cbf', ufo: true }),
-    king: sleepy({ cap: '#3c096c', wizard: true })
+    zako: sleepy({ cap: '#6fa8ff', gait: 'waddle', strike: 'punch', gag: 'scratch' }),
+    hard: sleepy({ cap: '#8d99ae', helmet: true, gait: 'stomp', strike: 'headbutt', gag: 'peek' }),
+    fast: sleepy({ cap: '#ff9f1c', wheels: true, strike: 'rapid', gag: 'wave' }),
+    thrower: sleepy({ cap: '#4cc9a0', pillow: true, strike: 'throw', gag: 'peek' }),
+    boss: sleepy({ cap: '#e5383b', crown: true, gait: 'stomp', strike: 'headbutt', gag: 'stretch' }),
+    kasa: sleepy({ cap: '#4cc9f0', umbrella: true, strike: 'punch', gag: 'wave' }),
+    bento: sleepy({ cap: '#ff595e', bento: true, strike: 'slap', gag: 'scratch' }),
+    yawn: sleepy({ cap: '#90a4ae', bigYawn: true, strike: 'yawn', gag: 'stretch' }),
+    bell: sleepy({ cap: '#e9c46a', clock: true, strike: 'ring', gag: 'peek' }),
+    fluffy: sleepy({ cap: '#a8dadc', puffs: true, gait: 'stomp', strike: 'slap', gag: 'clap' }),
+    twin: sleepy({ cap: '#b5179e', twin: '#f72585', gait: 'skip', strike: 'punch', gag: 'wave' }),
+    singer: sleepy({ cap: '#ff8fab', notes: true, strike: 'cast', gag: 'conduct' }),
+    fuusen: sleepy({ cap: '#ff70a6', balloons: true, strike: 'cast', gag: 'wave' }),
+    spring: sleepy({ cap: '#f7c873', spring: true, strike: 'headbutt', gag: 'stretch' }),
+    ufo: sleepy({ cap: '#7b2cbf', ufo: true, strike: 'cast', gag: 'wave' }),
+    king: sleepy({ cap: '#3c096c', wizard: true, strike: 'cast', gag: 'peek' }),
+    pyon: sleepy({ cap: '#80b918', gait: 'hop', strike: 'kick', gag: 'stretch' }),
+    moon: sleepy({ cap: '#e63946', topHat: true, gait: 'moon', strike: 'kick', gag: 'wave' }),
+    seal: sleepy({ cap: '#48cae4', gait: 'seal', strike: 'slap', gag: 'balance' }),
+    nyoro: sleepy({ cap: '#2a9d8f', gait: 'snake', strike: 'lunge', gag: 'peek' })
 };

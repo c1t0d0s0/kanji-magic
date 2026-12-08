@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// --- Debug gallery: inspect all 10 ally units (x3 forms = 30) and all 16 enemies, live animations,
+// --- Debug gallery: inspect all 10 ally units (x3 forms = 30) and all 20 enemies, live animations,
 //     air/ground layers, projectiles, area stomps, and all 5 slapstick KO styles with sound! ---
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ART } from '../art/characters';
@@ -180,6 +180,9 @@ function triggerAttack() {
 function buildPose(t: number, form: 0 | 1 | 2, color: string, mode: MotionMode, seed: number): Pose {
     const base = restPose(form, color, t);
     base.seed = seed;
+    // For the hops and the struggling of the enemies (art/antics.ts)
+    base.pace = 0.03;
+    base.clock = t;
     switch (mode) {
         case 'rest':
             return base;

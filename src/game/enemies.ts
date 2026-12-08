@@ -4,11 +4,16 @@ import type { UnitId } from './units';
 // Numbers of a stage of power 1; stages.ts says how strong they are in each stage.
 export type EnemyId =
     | 'zako' | 'hard' | 'fast' | 'thrower' | 'boss' | 'kasa' | 'bento' | 'yawn'
-    | 'bell' | 'fluffy' | 'twin' | 'singer' | 'fuusen' | 'spring' | 'ufo' | 'king';
+    | 'bell' | 'fluffy' | 'twin' | 'singer' | 'fuusen' | 'spring' | 'ufo' | 'king'
+    | Lookalike;
+
+// Only their pictures and the way they move are new: the numbers are those of another (LOOKALIKES)
+type Lookalike = 'pyon' | 'moon' | 'seal' | 'nyoro';
 
 export const ENEMY_IDS: readonly EnemyId[] = [
     'zako', 'hard', 'fast', 'thrower', 'boss', 'kasa', 'bento', 'yawn',
-    'bell', 'fluffy', 'twin', 'singer', 'fuusen', 'spring', 'ufo', 'king'
+    'bell', 'fluffy', 'twin', 'singer', 'fuusen', 'spring', 'ufo', 'king',
+    'pyon', 'moon', 'seal', 'nyoro'
 ];
 
 export interface EnemyType {
@@ -52,7 +57,7 @@ export interface EnemyType {
     counters?: readonly UnitId[];
 }
 
-export const ENEMIES: Record<EnemyId, EnemyType> = {
+const FIRST: Record<Exclude<EnemyId, Lookalike>, EnemyType> = {
     zako: { id: 'zako', name: 'わすれんぼう', color: '#b9a6d8', hp: 90, attack: 10, attackMs: 1200, range: 26, speed: 30, size: 32, money: 15, mana: 5, boss: false },
     hard: { id: 'hard', name: 'かちこちわすれ', color: '#8d8a84', hp: 420, attack: 14, attackMs: 1600, range: 28, speed: 18, size: 40, money: 40, mana: 8, boss: false },
     fast: { id: 'fast', name: 'すばしわすれ', color: '#e0b26b', hp: 70, attack: 12, attackMs: 700, range: 24, speed: 75, size: 30, money: 20, mana: 6, boss: false },
@@ -86,6 +91,23 @@ export const ENEMIES: Record<EnemyId, EnemyType> = {
     // The king of dreams: throws dream clouds far, on all of ours there
     king: { id: 'king', name: 'ゆめのまおう', color: '#8e7cc3', hp: 3600, attack: 36, attackMs: 2600, range: 170, speed: 10, size: 76, money: 350, mana: 45, boss: true, antiAir: true, area: true, stun: 1500,
         tip: '[味方|みかた]が [止|と]まる。ネコや ゾウなら とどかない', counters: ['neko', 'zou'] }
+};
+
+// The look-alikes: as strong as the one they copy, so a stage plays the same with them in its place
+export const LOOKALIKES: Record<Lookalike, Exclude<EnemyId, Lookalike>> = { pyon: 'fast', moon: 'zako', seal: 'hard', nyoro: 'zako' };
+
+const lookalike = (id: Lookalike, name: string, color: string): EnemyType => ({ ...FIRST[LOOKALIKES[id]], id, name, color });
+
+export const ENEMIES: Record<EnemyId, EnemyType> = {
+    ...FIRST,
+    // Hops like a frog
+    pyon: lookalike('pyon', 'ぴょんこわすれ', '#b7d97a'),
+    // Walks backwards, sliding (a moonwalk)
+    moon: lookalike('moon', 'うしろむきわすれ', '#c7b8e0'),
+    // Goes on its belly like a seal
+    seal: lookalike('seal', 'ごろりんわすれ', '#a9b8c4'),
+    // A snake with a long tail
+    nyoro: lookalike('nyoro', 'にょろりわすれ', '#9ccfb4')
 };
 
 // The enemies that come out of a ふたご (the first kind)

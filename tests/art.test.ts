@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { drawMushroomHouse, drawPillowTower } from '../src/art/bases';
+import { HOP_SHIFT_MAX, hopOf } from '../src/art/antics';
 import { ART } from '../src/art/characters';
 import { drawFly, drawShot, drawStomp } from '../src/art/fx';
 import { restPose, type Pose } from '../src/art/pose';
@@ -39,7 +40,9 @@ const poses = (form: 0 | 1 | 2, color: string): Pose[] => {
     const p = restPose(form, color, 1234);
     return [
         p, { ...p, walk: 1 }, { ...p, windup: 0.8 }, { ...p, attack: 1 }, { ...p, hurt: 1 }, { ...p, stopped: true },
-        { ...p, mood: 'dizzy' }, { ...p, mood: 'cheer' }, { ...p, mood: 'shock' }, { ...p, mood: 'ko' }, { ...p, t: 0 }
+        { ...p, mood: 'dizzy' }, { ...p, mood: 'cheer' }, { ...p, mood: 'shock' }, { ...p, mood: 'ko' }, { ...p, t: 0 },
+        // The antics of the enemies: hops, long arms, struggling
+        { ...p, walk: 1, pace: 0.08 }, { ...p, attack: 0.8, reach: 200 }, { ...p, windup: 0.6, reach: 20 }, { ...p, stopped: true, clock: 777 }, { ...p, t: 4000 }
     ];
 };
 
@@ -176,5 +179,53 @@ describe('the pictures', () => {
         for (const snd of ['ドスン', 'ドンドコ！', 'ドッカーン！', 'ピピピー！', 'ジリリリ！', 'もくもく〜']) drawStomp(ctx, 0, 330, 0.1, snd);
         drawPillowTower(ctx, 0, 330, 1, 1, 0);
         for (const w of count.texts) expect(canShow(w, 1), w).toBe(true);
+    });
+
+    it('a hop moves the picture a little back and forth around the fighter, 0 on average', () => {
+        for (const pace of [0.01, 0.03, 0.075, 0.2]) {
+            for (const s of [30, 60]) {
+                let sum = 0, n = 0;
+                const ms = Math.min(640, (0.6 * s) / pace);
+                for (let t = 0; t < ms * 4; t += ms / 400) {
+                    const h = hopOf(t, 0.37, pace, s);
+                    expect(Math.abs(h.dx)).toBeLessThanOrEqual(HOP_SHIFT_MAX * s + 1e-9);
+                    expect(h.up).toBeGreaterThanOrEqual(0);
+                    sum += h.dx;
+                    n++;
+                }
+                expect(Math.abs(sum / n), `${pace} ${s}`).toBeLessThan(0.02 * s);
+            }
+        }
+    });
+
+    it('the enemies stretch to their foe and struggle when stopped: the same each time it is drawn', () => {
+        // A canvas that writes down what is drawn
+        const record = (draw: (ctx: CanvasRenderingContext2D) => void) => {
+            const log: string[] = [];
+            const ctx = new Proxy({} as Record<string | symbol, unknown>, {
+                get(target, key) {
+                    if (key in target) return target[key];
+                    if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
+                    if (key === 'measureText') return () => ({ width: 10 });
+                    return (...a: unknown[]) => void log.push(`${String(key)}(${a.map(v => (typeof v === 'number' ? v.toFixed(2) : String(v))).join(',')})`);
+                },
+                set(target, key, value) {
+                    target[key] = value;
+                    return true;
+                }
+            });
+            draw(ctx as unknown as CanvasRenderingContext2D);
+            return log.join(';');
+        };
+        const p = restPose(0, ENEMIES.zako.color, 100);
+        const stopped = (clock: number) => record(ctx => ART.zako(ctx, 40, { ...p, stopped: true, clock }));
+        expect(stopped(300)).toBe(stopped(300));
+        expect(stopped(300)).not.toBe(stopped(500));
+        const punch = (reach: number) => record(ctx => ART.zako(ctx, 40, { ...p, attack: 0.9, reach }));
+        expect(punch(30)).not.toBe(punch(60));
+        // Not walking: the hop does not move the picture
+        for (const id of ['pyon', 'seal'] as const) {
+            expect(record(ctx => ART[id](ctx, 40, { ...p, pace: 0.05 }))).toBe(record(ctx => ART[id](ctx, 40, { ...p, pace: 0.2 })));
+        }
     });
 });
